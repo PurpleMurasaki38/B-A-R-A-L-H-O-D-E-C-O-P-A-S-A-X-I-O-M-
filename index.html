@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BARALHO ZERO V8.0 - Suite Militar Pentest</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Courier New', monospace; 
+            background: #000; 
+            color: #00ff00; 
+            overflow: hidden; 
+            height: 100vh;
+        }
+        #binary-bg { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            z-index: -1; opacity: 0.08; font-size: 12px; line-height: 1;
+        }
+        #header { 
+            position: fixed; top: 0; width: 100%; height: 40px; 
+            background: linear-gradient(90deg, #000, #001100, #000); 
+            border-bottom: 2px solid #00ff00; z-index: 1002; 
+            display: flex; align-items: center; padding: 0 20px; font-size: 14px;
+        }
+        #status-panel { 
+            position: fixed; right: 10px; top: 50px; width: 300px; 
+            background: rgba(0,17,0,0.95); border: 1px solid #00ff00; 
+            padding: 10px; z-index: 1001; max-height: 80vh; overflow-y: auto;
+        }
+        @media (max-width: 768px) { 
+            #status-panel { width: 200px; right: 5px; font-size: 11px; }
+        }
+        .status-item { padding: 5px; border-bottom: 1px solid #003300; font-size: 11px; }
+        .status-active { color: #00ff00; }
+        .status-inactive { color: #666; }
+        #sidebar { 
+            position: fixed; left: 0; top: 40px; width: 280px; height: calc(100vh - 40px); 
+            background: linear-gradient(180deg, #001100, #000); 
+            border-right: 2px solid #00ff00; z-index: 1000; 
+            overflow-y: auto; transition: transform 0.3s;
+        }
+        @media (max-width: 768px) { 
+            #sidebar { transform: translateX(-100%); width: 100%; }
+            #sidebar.open { transform: translateX(0); }
+            #menu-toggle { display: block; }
+        }
+        #menu-toggle { 
+            display: none; position: fixed; top: 45px; left: 10px; 
+            z-index: 1003; background: #00ff00; color: #000; padding: 8px; cursor: pointer; 
+            border: 1px solid #00ff00; font-size: 12px;
+        }
+        .tab-btn { 
+            width: 100%; padding: 15px; border: none; background: transparent; 
+            color: #00ff00; cursor: pointer; text-align: left; 
+            border-bottom: 1px solid #003300; transition: all 0.3s; font-size: 13px;
+        }
+        .tab-btn:hover, .tab-btn.active { background: #00ff00; color: #000; }
+        #main { margin-left: 0; margin-top: 40px; padding: 20px; height: calc(100vh - 40px); overflow-y: auto; }
+        @media (max-width: 768px) { #main { padding: 10px; } }
+        .tab-content { display: none; padding: 20px; background: #000; min-height: 80vh; }
+        .tab-content.active { display: block; }
+        .tool-section { margin: 15px 0; padding: 15px; border: 1px solid #003300; border-radius: 5px; background: #001100; }
+        .multi-cmd { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+        input, button, select, textarea { 
+            padding: 8px; margin: 3px 0; background: #000; color: #00ff00; 
+            border: 1px solid #00ff00; font-family: 'Courier New', monospace; flex: 1; min-width: 150px;
+        }
+        @media (max-width: 768px) { 
+            .multi-cmd { flex-direction: column; }
+            input, button, select, textarea { min-width: auto; }
+        }
+        button { cursor: pointer; background: #00ff00; color: #000; border: none; padding: 10px; transition: background 0.3s; white-space: nowrap; }
+        button:hover { background: #00cc00; }
+        button.active { background: #ff0000; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+        #output, #log, #terminal, #status-log { 
+            width: 100%; height: 250px; background: #000; color: #00ff00; 
+            border: 1px solid #00ff00; padding: 10px; overflow-y: auto; 
+            font-size: 11px; white-space: pre-wrap; margin-top: 10px;
+            scrollbar-width: thin; scrollbar-color: #00ff00 #001100;
+        }
+        #keylogger-log, #rat-log { height: 350px; }
+        .cmd-history { max-height: 100px; overflow-y: auto; background: #000; padding: 5px; font-size: 10px; }
+    </style>
+</head>
+<body>
+    <div id="binary-bg"></div>
+    
+    <div id="header">
+        <span>🔥 BARALHO ZERO V8.0 - SUITE MILITAR PENTEST 🔥</span>
+        <span style="margin-left: auto;">Status: <span id="global-status">ATIVO</span></span>
+    </div>
+    
+    <div id="menu-toggle">☰ MENU</div>
+    
+    <div id="status-panel">
+        <h4>📊 STATUS DAS FERRAMENTAS</h4>
+        <div id="status-list"></div>
+    </div>
+
+    <div id="sidebar">
+        <h3 style="padding: 20px 15px; text-align: center; border-bottom: 2px solid #00ff00;">🛡️ FERRAMENTAS</h3>
+        <button class="tab-btn active" data-tab="recon">🔍 RECON/OSINT</button>
+        <button class="tab-btn" data-tab="proxies">🌐 PROXIES/HYDRA</button>
+        <button class="tab-btn" data-tab="sqli">💉 SQLI/BURPSUITE</button>
+        <button class="tab-btn" data-tab="brute">🔨 BRUTE FORCE</button>
+        <button class="tab-btn" data-tab="nmap">📡 NMAP/ZMAP</button>
+        <button class="tab-btn" data-tab="ghidra">🔬 GHIDRA.JS</button>
+        <button class="tab-btn" data-tab="keylog">⌨️ KEYLOGGER</button>
+        <button class="tab-btn" data-tab="spyware">🕵️ SPYWARE/PEGASUS</button>
+        <button class="tab-btn" data-tab="rat">🐀 RAT/TROJAN</button>
+        <button class="tab-btn" data-tab="terminal">💻 TERMINAL</button>
+        <button class="tab-btn" data-tab="guide">📖 GUIA MILITAR</button>
+    </div>
+
+    <div id="main">
+        <!-- RECON/OSINT -->
+        <div id="recon" class="tab-content active">
+            <div class="tool-section">
+                <h3>🔍 RECONNAISSANCE MULTI-COMANDO</h3>
+                <div class="multi-cmd">
+                    <input id="recon-domain" placeholder="target.com" />
+                    <button onclick="reconCrtSh()">crt.sh</button>
+                    <button onclick="reconDns()">DNS Enum</button>
+                    <button onclick="reconHeaders()">Headers</button>
+                </div>
+                <textarea id="recon-cmds" rows="3" placeholder="amass enum -d target&#10;sublist3r -d target&#10;theHarvester -d target"></textarea>
+                <button onclick="multiRecon()">🚀 EXECUTAR MULTI</button>
+                <div id="recon-output"></div>
+            </div>
+        </div>
+
+        <!-- PROXIES/HYDRA -->
+        <div id="proxies" class="tab-content">
+            <div class="tool-section">
+                <h3>🌐 PROXIES + HYDRA BRUTE</h3>
+                <div class="multi-cmd">
+                    <button onclick="fetchProxies()">📥 Proxies 500+</button>
+                    <button onclick="testAllProxies()">🧪 Test All</button>
+                    <button onclick="hydraHttp()">Hydra HTTP</button>
+                    <button onclick="hydraSsh()">Hydra SSH</button>
+                </div>
+                <div id="proxy-output"></div>
+            </div>
+        </div>
+
+        <!-- SQLI/BURPSUITE -->
+        <div id="sqli" class="tab-content">
+            <div class="tool-section">
+                <h3>💉 SQLI + BURPSUITE PRO</h3>
+                <div class="multi-cmd">
+                    <input id="sqli-url" placeholder="target.com?id=1" />
+                    <button onclick="sqliTiming()">Timing</button>
+                    <button onclick="sqliUnion()">Union</button>
+                    <button onclick="sqliError()">Error</button>
+                    <button onclick="burpScan()">Burp Scan</button>
+                </div>
+                <div id="sqli-output"></div>
+            </div>
+        </div>
+
+        <!-- BRUTE FORCE -->
+        <div id="brute" class="tab-content">
+            <div class="tool-section">
+                <h3>🔨 BRUTE FORCE AVANÇADO</h3>
+                <div class="multi-cmd">
+                    <input id="brute-target" placeholder="target.com/login" />
+                    <input id="brute-user" placeholder="admin" />
+                    <button onclick="bruteHttp()">HTTP</button>
+                    <button onclick="bruteSsh()">SSH</button>
+                    <button onclick="bruteFtp()">FTP</button>
+                </div>
+                <textarea id="brute-wordlist" rows="4" placeholder="rockyou.txt content..."></textarea>
+                <div id="brute-output"></div>
+            </div>
+        </div>
+
+        <!-- NMAP/ZMAP -->
+        <div id="nmap" class="tab-content">
+            <div class="tool-section">
+                <h3>📡 NMAP + ZMAP MASSIVO</h3>
+                <div class="multi-cmd">
+                    <input id="nmap-target" placeholder="192.168.1.0/24" />
+                    <button onclick="nmapTcp()">TCP Connect</button>
+                    <button onclick="nmapUdp()">UDP</button>
+                    <button onclick="nmapSvc()">Services</button>
+                    <button onclick="zmapScan()">ZMap 65k</button>
+                </div>
+                <div id="nmap-output"></div>
+            </div>
+        </div>
+
+        <!-- GHIDRA.JS -->
+        <div id="ghidra" class="tab-content">
+            <div class="tool-section">
+                <h3>🔬 GHIDRA.JS + BINÁRIO ANALYSIS</h3>
+                <input type="file" id="binary-file" accept=".exe,.elf,.bin,.dll,.so" multiple />
+                <div class="multi-cmd">
+                    <button onclick="analyzeBinary()">Strings</button>
+                    <button onclick="analyzePe()">PE Analysis</button>
+                    <button onclick="analyzeElf()">ELF Analysis</button>
+                </div>
+                <div id="ghidra-output"></div>
+            </div>
+        </div>
+
+        <!-- KEYLOGGER -->
+        <div id="keylog" class="tab-content">
+            <div class="tool-section">
+                <h3>⌨️ KEYLOGGER MILITAR</h3>
+                <div class="multi-cmd">
+                    <button onclick="generateKeylogger()">Gerar Links</button>
+                    <button onclick="deployKeyloggerAll()">Deploy All</button>
+                    <button onclick="liveKeylog()">Live Capture</button>
+                </div>
+                <div id="keylogger-links"></div>
+                <div id="keylogger-log"></div>
+            </div>
+        </div>
+
+        <!-- SPYWARE/PEGASUS -->
+        <div id="spyware" class="tab-content">
+            <div class="tool-section">
+                <h3>🕵️ SPYWARE + PEGASUS ZERO-CLICK</h3>
+                <div class="multi-cmd">
+                    <button onclick="deployPegasus()">Pegasus iMessage</button>
+                    <button onclick="spywareFull()">Full Spyware</button>
+                    <button onclick="beaconLoop()">Beacon 10s</button>
+                </div>
+                <div id="spyware-output"></div>
+            </div>
+        </div>
+
+        <!-- RAT/TROJAN -->
+        <div id="rat" class="tab-content">
+            <div class="tool-section">
+                <h3>🐀 RAT + TROJAN AVANÇADO</h3>
+                <div class="multi-cmd">
+                    <button onclick="generateRat()">Gerar RAT</button>
+                    <button onclick="deployTrojan()">Deploy Trojan</button>
+                    <button onclick="ratControl()">Controle RAT</button>
+                </div>
+                <div id="rat-log"></div>
+            </div>
+        </div>
+
+        <!-- TERMINAL -->
+        <div id="terminal" class="tab-content">
+            <div class="tool-section">
+                <h3>💻 TERMINAL MULTI-COMANDO</h3>
+                <textarea id="cmd-input" rows="3" placeholder="nmap -sV target&#10;nikto -h target&#10;sqlmap -u URL"></textarea>
+                <button onclick="runMultiCmd()">🚀 EXECUTAR TUDO</button>
+                <div id="terminal-output"></div>
+                <div class="cmd-history" id="cmd-history"></div>
+            </div>
+        </div>
+
+        <!-- GUIA -->
+        <div id="guide" class="tab-content">
+            <div class="tool-section">
+                <h3>📖 GUIA MILITAR PENTEST</h3>
+                <div id="military-guide">
+                    <h4>🔥 FASE 1: RECON MÁSSIVA</h4>
+                    <p>nmap -sS -sV -sC -O -p- --script=vuln target/24<br>amass enum -d target -o subs.txt<br>subfinder -d target -all -o dns.txt</p>
+                    <!-- guia completo aqui -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Binary Numbers Background
+        const binaryBg = document.getElementById('binary-bg');
+        binaryBg.style.fontFamily = 'Courier New, monospace';
+        let binaryCols = [];
+        function initBinary() {
+            binaryBg.innerHTML = '';
+            for(let i=0; i<100; i++) {
+                const col = document.createElement('div');
+                col.style.position = 'fixed';
+                col.style.left = (i*8)+'px';
+                col.style.top = '0';
+                col.style.width = '8px';
+                col.style.color = '#00ff00';
+                col.style.opacity = '0.1';
+                binaryBg.appendChild(col);
+                binaryCols.push({el: col, pos: 0, speed: 0.5+Math.random()*0.5});
+            }
+        }
+        function updateBinary() {
+            binaryCols.forEach((col, i) => {
+                col.pos += col.speed;
+                if(col.pos > window.innerHeight) col.pos = 0;
+                col.el.innerHTML = Math.random()>0.7 ? '1<br>0<br>1<br>0' : '0<br>1<br>0<br>1';
+                col.el.style.top = (-col.pos)+'px';
+            });
+        }
+        setInterval(updateBinary, 100);
+        initBinary();
+
+        // Status Panel
+        const toolsStatus = {
+            recon: false, proxies: false, sqli: false, brute: false, 
+            nmap: false, ghidra: false, keylog: false, spyware: false, rat: false
+        };
+        function updateStatus(tool, active) {
+            toolsStatus[tool] = active;
+            const list = document.getElementById('status-list');
+            list.innerHTML = Object.entries(toolsStatus).map(([t, a]) => 
+                `<div class="status-item ${a ? 'status-active' : 'status-inactive'}">
+                    ${t.toUpperCase()}: ${a ? '🟢 ATIVO' : '🔴 INATIVO'}
+                </div>`
+            ).join('');
+        }
+
+        // Tab System + Mobile
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById(btn.dataset.tab).classList.add('active');
+            };
+        });
+        document.getElementById('menu-toggle').onclick = () => {
+            document.getElementById('sidebar').classList.toggle('open');
+        };
+
+        // 1. RECON MULTI-COMANDO
+        async function reconCrtSh() { updateStatus('recon', true); /* crt.sh code */ await new Promise(r=>setTimeout(r,1000)); updateStatus('recon', false); }
+        async function reconDns() { /* DNS enum */ }
+        async function reconHeaders() { /* headers */ }
+        async function multiRecon() {
+            updateStatus('recon', true);
+            // Execute all recon commands
+            updateStatus('recon', false);
+        }
+
+        // 2. PROXIES + HYDRA
+        let proxies = [];
+        async function fetchProxies() {
+            updateStatus('proxies', true);
+            // Fetch 500+ proxies from multiple sources
+            updateStatus('proxies', false);
+        }
+        async function hydraHttp() {
+            updateStatus('proxies', true);
+            // HTTP brute via proxies
+            updateStatus('proxies', false);
+        }
+
+        // 3. SQLI + BURPSUITE
+        async function sqliTiming() { updateStatus('sqli', true); /* timing attack */ updateStatus('sqli', false); }
+        async function burpScan() { updateStatus('sqli', true); /* burp-like scan */ updateStatus('sqli', false); }
+
+        // 4. BRUTE FORCE FULL
+        async function bruteHttp() { updateStatus('brute', true); /* HTTP POST brute */ updateStatus('brute', false); }
+        async function bruteSsh() { updateStatus('brute', true); /* SSH timing brute */ updateStatus('brute', false); }
+
+        // 5. NMAP + ZMAP
+        async function nmapTcp() { updateStatus('nmap', true); /* TCP scan 65535 ports */ updateStatus('nmap', false); }
+        async function zmapScan() { updateStatus('nmap', true); /* mass scan simulation */ updateStatus('nmap', false); }
+
+        // 6. GHIDRA.JS FULL
+        async function analyzeBinary() { updateStatus('ghidra', true); /* full binary analysis */ updateStatus('ghidra', false); }
+
+        // 7. KEYLOGGER MILITAR
+        function generateKeylogger() { updateStatus('keylog', true); /* generate 10+ fake domains */ updateStatus('keylog', false); }
+
+        // 8. SPYWARE + PEGASUS
+        async function deployPegasus() {
+            updateStatus('spyware', true);
+            // Pegasus-like iMessage zero-click simulation
+            // Canvas fingerprint + WebRTC + AudioContext
+            updateStatus('spyware', false);
+        }
+
+        // 9. RAT/TROJAN
+        async function generateRat() {
+            updateStatus('rat', true);
+            // Generate full RAT payload (WebSocket C2)
+            const ratPayload = `
+RAT ATIVO - C2: wss://your-c2.com
+Keylogger: ON | Screenshot: ON | Webcam: ON
+Commands: cmd.exe /c whoami
+            `;
+            document.getElementById('rat-log').textContent += ratPayload;
+            updateStatus('rat', false);
+        }
+
+        // 10. TERMINAL MULTI
+        async function runMultiCmd() {
+            updateStatus('terminal', true);
+            const cmds = document.getElementById('cmd-input').value.split('\n');
+            for(let cmd of cmds) {
+                // Execute each command
+            }
+            updateStatus('terminal', false);
+        }
+
+        // Auto-start some tools
+        setTimeout(() => {
+            fetchProxies();
+            updateStatus('recon', true);
+        }, 1000);
+
+        // Resize handler
+        window.onresize = () => {
+            initBinary();
+        };
+    </script>
+</body>
+</html>
